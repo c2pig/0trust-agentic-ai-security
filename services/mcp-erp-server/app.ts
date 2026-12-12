@@ -20,8 +20,8 @@ export interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
-export function createMcpErpServerApp(env: McpErpServerEnv = {}) {
-  const serviceName = env.OTEL_SERVICE_NAME || 'zerotrust-mcp-erp-server';
+export function createMcpErpServerApp(env: McpErpServerEnv = {}, spanServiceName?: string) {
+  const serviceName = spanServiceName ?? (env.OTEL_SERVICE_NAME || 'zerotrust-mcp-erp-server');
 
   async function handleRequest(request: Request): Promise<Response> {
     const startMs = Date.now();
