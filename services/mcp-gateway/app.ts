@@ -95,12 +95,60 @@ export function createMcpGatewayApp(options?: {
   store?: StateStore;
   kms?: KmsCryptoService;
   erpFetch?: (req: Request) => Promise<Response>;
+  /** Service name used on spans only (the in-process gateway is a module node of its lab on the service map). */
+  spanServiceName?: string;
 }) {
   const env = options?.env ?? {};
   const serviceName = env.OTEL_SERVICE_NAME || 'zerotrust-mcp-gateway';
+  const spanServiceName = options?.spanServiceName ?? serviceName;
   const kms = options?.kms ?? getSharedKmsCrypto(env);
   const registry = new McpRegistryStore(kms, options?.store);
-  const localErpApp = createMcpErpServerApp(env);
+  // In-process (single service) the ERP server is a module node of the same lab on the service map.
+  const erpServiceName = options?.spanServiceName ? `${options.spanServiceName.split('.')[0]}.mcp-erp` : 'zerotrust-mcp-erp-server';
+  const localErpApp = createMcpErpServerApp(env, options?.spanServiceName ? erpServiceName : undefined);
+
+  /** Client span for the service map around the call to the ERP server; the ERP span becomes its child. */
+  async function withErpClientSpan(
+    headers: Record<string, string>,
+    peer: string,
+    call: (outHeaders: Record<string, string>) => Promise<Response>
+  ): Promise<Response> {
+    const parent = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(headers.traceparent ?? '');
+    if (!parent) return call(headers);
+    const clientSpanId = randomHex(8);
+    const tp = `00-${parent[1]}-${clientSpanId}-01`;
+    // Cloud Run rewrites traceparent, so the same context also goes in x-0trust-traceparent.
+    const outHeaders = { ...headers, traceparent: tp, [ROUTER_TRACEPARENT_HEADER]: tp };
+    const startMs = Date.now();
+    const startPerf = performance.now();
+    let status = 599;
+    try {
+      const res = await call(outHeaders);
+      status = res.status;
+      return res;
+    } finally {
+      if (env.OTLP_ENDPOINT) {
+        void postOtlpPayload(env, '/v1/traces', buildOtlpTracePayload({
+          serviceName: spanServiceName,
+          environment: env.ENVIRONMENT,
+          scopeName: 'mcp-gateway',
+          traceId: parent[1],
+          spanId: clientSpanId,
+          parentSpanId: parent[2],
+          method: 'POST',
+          path: '/mcp-erp',
+          status,
+          latencyMs: Math.max(1, Math.round(performance.now() - startPerf)),
+          sessionId: 'n/a',
+          redactionApplied: true,
+          startUnixNano: `${BigInt(startMs) * 1_000_000n}`,
+          endUnixNano: `${BigInt(Date.now()) * 1_000_000n}`,
+          kind: 3,
+          peerService: peer
+        }));
+      }
+    }
+  }
 
   async function callErpMcpServer(
     rpcBody: Record<string, unknown>,
@@ -119,59 +167,34 @@ export function createMcpGatewayApp(options?: {
 
     if (targetUrl) {
       const idToken = await getGcpIdentityToken(targetUrl);
-      const outHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...headers
-      };
-      // Client span for the service map: the ERP server's span becomes its child. Cloud Run rewrites
-      // traceparent, so the same context also goes in x-0trust-traceparent.
-      const parent = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(headers.traceparent ?? '');
-      const clientSpanId = parent ? randomHex(8) : '';
-      if (parent) {
-        outHeaders.traceparent = `00-${parent[1]}-${clientSpanId}-01`;
-        outHeaders[ROUTER_TRACEPARENT_HEADER] = outHeaders.traceparent;
-      }
-      const clientStartMs = Date.now();
-      const clientStartPerf = performance.now();
-      if (idToken) {
-        outHeaders['Authorization'] = `Bearer ${idToken}`;
-      }
-      const res = await fetch(`${targetUrl.replace(/\/$/, '')}/mcp`, {
-        method: 'POST',
-        headers: outHeaders,
-        body: JSON.stringify(rpcBody),
-        signal: AbortSignal.timeout(5000)
-      });
-      if (parent && env.OTLP_ENDPOINT) {
-        void postOtlpPayload(env, '/v1/traces', buildOtlpTracePayload({
-          serviceName,
-          environment: env.ENVIRONMENT,
-          scopeName: 'mcp-gateway',
-          traceId: parent[1],
-          spanId: clientSpanId,
-          parentSpanId: parent[2],
+      const res = await withErpClientSpan(headers, 'zerotrust-mcp-erp-server', (spanHeaders) => {
+        const outHeaders: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...spanHeaders
+        };
+        if (idToken) {
+          outHeaders['Authorization'] = `Bearer ${idToken}`;
+        }
+        return fetch(`${targetUrl.replace(/\/$/, '')}/mcp`, {
           method: 'POST',
-          path: '/mcp-erp',
-          status: res.status,
-          latencyMs: Math.max(1, Math.round(performance.now() - clientStartPerf)),
-          sessionId: 'n/a',
-          redactionApplied: true,
-          startUnixNano: `${BigInt(clientStartMs) * 1_000_000n}`,
-          endUnixNano: `${BigInt(Date.now()) * 1_000_000n}`,
-          kind: 3,
-          peerService: 'zerotrust-mcp-erp-server'
-        }));
-      }
+          headers: outHeaders,
+          body: JSON.stringify(rpcBody),
+          signal: AbortSignal.timeout(5000)
+        });
+      });
       return { response: res, erpSpanId: res.headers.get('x-mcp-server-span-id') || undefined };
     }
 
     // In-process real JSON-RPC 2.0 call to zerotrust-mcp-erp-server when running single-process / CI
-    const req = new Request('http://zerotrust-mcp-erp-server.internal/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(rpcBody)
-    });
-    const res = await localErpApp.fetch(req);
+    const res = await withErpClientSpan(headers, erpServiceName, (spanHeaders) =>
+      localErpApp.fetch(
+        new Request('http://zerotrust-mcp-erp-server.internal/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...spanHeaders },
+          body: JSON.stringify(rpcBody)
+        })
+      )
+    );
     return { response: res, erpSpanId: res.headers.get('x-mcp-server-span-id') || undefined };
   }
 
@@ -286,7 +309,7 @@ export function createMcpGatewayApp(options?: {
 
       if (env.OTLP_ENDPOINT) {
         const tracePayload = buildOtlpTracePayload({
-          serviceName,
+          serviceName: spanServiceName,
           environment: env.ENVIRONMENT,
           scopeName: 'mcp-gateway',
           traceId: trace.traceId,

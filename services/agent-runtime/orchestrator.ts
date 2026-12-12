@@ -1,4 +1,4 @@
-import { parseOrCreateTraceparent, type BaseCloudRunEnv, type StateStore, tracedFetch, withModule } from '@c2pig/lab-runtime';
+import { buildOtlpTracePayload, getTraceContext, parseOrCreateTraceparent, postOtlpPayload, randomHex, type BaseCloudRunEnv, type StateStore, tracedFetch, withModule } from '@c2pig/lab-runtime';
 import {
   AGENT_ACTIONS,
   AGENT_USERS,
@@ -41,10 +41,56 @@ export interface AgentRuntimeEnv extends BaseCloudRunEnv, LlmGatewayEnv {
 
 let sharedInProcessGateway: ReturnType<typeof createMcpGatewayApp> | null = null;
 
+function inProcessGatewayName(env: AgentRuntimeEnv): string {
+  return `${(env.OTEL_SERVICE_NAME || 'zerotrust-lab-agentic-ai').split('.')[0]}.mcp-gateway`;
+}
+
+/** Calls the in-process gateway inside a client span so the service map draws runtime to gateway. */
+async function callInProcessGateway(env: AgentRuntimeEnv, kv: StateStore | undefined, url: string, init: { headers: Record<string, string>; body: string }): Promise<Response> {
+  const ctx = getTraceContext();
+  const gw = getOrCreateInProcessGateway(env, kv);
+  if (!ctx || !ctx.env.OTLP_ENDPOINT?.trim()) {
+    return gw.fetch(new Request(url, { method: 'POST', ...init }));
+  }
+  const clientSpanId = randomHex(8);
+  const tp = `00-${ctx.traceId}-${clientSpanId}-01`;
+  const startMs = Date.now();
+  const startPerf = performance.now();
+  let status = 599;
+  try {
+    const res = await gw.fetch(new Request(url, { method: 'POST', headers: { ...init.headers, traceparent: tp }, body: init.body }));
+    status = res.status;
+    return res;
+  } finally {
+    const job = postOtlpPayload(ctx.env, '/v1/traces', buildOtlpTracePayload({
+      serviceName: ctx.serviceName,
+      environment: ctx.env.ENVIRONMENT,
+      scopeName: 'agent-runtime',
+      traceId: ctx.traceId,
+      spanId: clientSpanId,
+      parentSpanId: ctx.parentSpanId,
+      method: 'POST',
+      path: '/mcp-gateway',
+      status,
+      latencyMs: Math.max(1, Math.round(performance.now() - startPerf)),
+      sessionId: 'n/a',
+      redactionApplied: true,
+      startUnixNano: `${startMs}000000`,
+      endUnixNano: `${Date.now()}000000`,
+      kind: 3,
+      peerService: inProcessGatewayName(env)
+    }));
+    if (typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
+    else void job;
+  }
+}
+
 function getOrCreateInProcessGateway(env: AgentRuntimeEnv, kv?: StateStore) {
   if (!sharedInProcessGateway) {
     sharedInProcessGateway = createMcpGatewayApp({
+      // The in-process gateway is a module node of this service on the service map.
       env,
+      spanServiceName: inProcessGatewayName(env),
       store: kv,
       kms: getSharedKmsCrypto(env)
     });
@@ -539,18 +585,14 @@ async function executeAgentActionVia7PlanesInner(input: {
       signal: AbortSignal.timeout(6000)
     });
   } else {
-    const localGw = getOrCreateInProcessGateway(env, input.kv);
-    gwResponse = await localGw.fetch(
-      new Request('http://zerotrust-mcp-gateway.internal/mcp', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: bearerHeader,
-          traceparent: runtimeTrace.traceparent
-        },
-        body: JSON.stringify(gatewayBody)
-      })
-    );
+    gwResponse = await callInProcessGateway(env, input.kv, 'http://zerotrust-mcp-gateway.internal/mcp', {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: bearerHeader,
+        traceparent: runtimeTrace.traceparent
+      },
+      body: JSON.stringify(gatewayBody)
+    });
   }
 
   const gwTrace = (await gwResponse.json()) as GatewayEvaluationTrace;

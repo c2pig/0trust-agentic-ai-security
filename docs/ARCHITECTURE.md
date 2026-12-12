@@ -83,3 +83,5 @@ Service map: module-level spans (`withModule` from lab-runtime) mark the interna
 The gateway and the ERP server read the caller's trace context with `readTraceparent` (lab-runtime), which prefers `x-0trust-traceparent` because Cloud Run rewrites `traceparent`.
 
 The MCP gateway emits a client span around its call to the ERP server (peer `zerotrust-mcp-erp-server`) and forwards its span id in `traceparent` and `x-0trust-traceparent`, so the service map shows gateway to ERP.
+
+In the single-service deployment the in-process MCP gateway and ERP server appear as module nodes of the lab on the service map (`<lab>.mcp-gateway`, `<lab>.mcp-erp`): the agent runtime and the gateway each emit a client span around the call and forward its span id. Decision events and logs keep the lab service name.
