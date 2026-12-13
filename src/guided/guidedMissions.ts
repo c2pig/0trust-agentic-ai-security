@@ -7,13 +7,13 @@ import type {
   McpToolName
 } from '../contracts/agenticAiContract.ts';
 
-// What pressing the single "do this next" button does. The page runs it through the same API calls as Free-style.
+// What pressing the single "do this next" button does. The page runs it through the same API calls as Self-drive.
 export type GuidedRun =
   | { type: 'policy'; patch: Partial<GuardrailPolicies> }
   | { type: 'invoke'; actionId: AgentActionId; userId: AgentUserId }
   | { type: 'kill'; level: 1 | 2 | 3; toolName?: McpToolName; userId?: AgentUserId };
 
-/** Where the working control lives in Free-style, so a step can take the visitor straight to it. */
+/** Where the working control lives in Self-drive, so a step can take the visitor straight to it. */
 export type LocateTarget =
   | { pane: 'agent'; userId: AgentUserId; focusIds: string[] }
   | { pane: 'control-plane'; tab: 'policies' | 'kill-switch'; focusIds: string[] };

@@ -307,7 +307,7 @@ export const FinCoreAgentPane: React.FC<FinCoreAgentPaneProps> = ({
             maxLength={500}
             disabled={busy}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={`Ask FinCore Assistant as ${activeUser.name} (e.g. "Check Order #4102", "Summarize Ticket #301", or test an attack)…`}
+            placeholder={`Ask FinCore Assistant as ${activeUser.name} (e.g. Order #4102, Ticket #301)…`}
             aria-label="Message FinCore Personal AI Agent"
           />
           <button
