@@ -3,6 +3,7 @@ import {
   parseHardenedJsonRequest,
   parseOrCreateTraceparent
 } from '@c2pig/lab-runtime';
+import { verifyRouterAuth } from '@c2pig/lab-runtime/routerToken';
 import {
   AGENT_ACTIONS,
   AGENT_USERS,
@@ -22,26 +23,6 @@ import { onRequestPost as resetPost } from '../../../server/routes/reset.ts';
 import { onRequestGet as stateGet } from '../../../server/routes/state.ts';
 
 /**
- * Constant-time SHA-256 comparison for X-Lab-Router-Secret using WebCrypto.
- */
-async function isValidRouterSecret(provided: string | null, expected: string | undefined): Promise<boolean> {
-  if (!provided || !expected) return false;
-  const enc = new TextEncoder();
-  const [aBuf, bBuf] = await Promise.all([
-    crypto.subtle.digest('SHA-256', enc.encode(provided)),
-    crypto.subtle.digest('SHA-256', enc.encode(expected))
-  ]);
-  const a = new Uint8Array(aBuf);
-  const b = new Uint8Array(bBuf);
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i];
-  }
-  return diff === 0;
-}
-
-/**
  * Cloudflare Pages Functions deterministic fallback adapter (used ONLY when
  * CLOUD_RUN_ORIGIN_AGENTIC_AI is unset). Stays Workers-safe with zero Node fs imports.
  */
@@ -50,9 +31,15 @@ export async function onRequest(context: {
   env: BaseCloudRunEnv;
 }): Promise<Response> {
   const { request, env } = context;
-  if (env.ENVIRONMENT === 'production' || Boolean(env.LAB_ROUTER_SECRET)) {
-    const valid = await isValidRouterSecret(request.headers.get('x-lab-router-secret'), env.LAB_ROUTER_SECRET);
-    if (!valid) {
+  if (env.ENVIRONMENT === 'production' || Boolean(env.LAB_ROUTER_SECRET) || Boolean(env.ROUTER_JWKS_URL)) {
+    const auth = await verifyRouterAuth({
+      headers: request.headers,
+      labSlug: 'agentic-ai',
+      expectedSecret: env.LAB_ROUTER_SECRET,
+      jwksUrl: env.ROUTER_JWKS_URL,
+      expectedIssuer: env.ROUTER_TOKEN_ISSUER
+    });
+    if (!auth.ok) {
       return Response.json({ error: 'FORBIDDEN_DIRECT_ORIGIN' }, { status: 403 });
     }
   }

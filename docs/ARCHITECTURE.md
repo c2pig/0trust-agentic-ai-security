@@ -85,3 +85,5 @@ The gateway and the ERP server read the caller's trace context with `readTracepa
 The MCP gateway emits a client span around its call to the ERP server (peer `zerotrust-mcp-erp-server`) and forwards its span id in `traceparent` and `x-0trust-traceparent`, so the service map shows gateway to ERP.
 
 In the single-service deployment the in-process MCP gateway and ERP server appear as module nodes of the lab on the service map (`<lab>.mcp-gateway`, `<lab>.mcp-erp`): the agent runtime and the gateway each emit a client span around the call and forward its span id. Decision events and logs keep the lab service name.
+
+Router authentication: Cloud Run and Pages Functions fallback verify signed `X-Lab-Router-Token` JWTs (`ES256`, `https://lab.0trust.dev/.well-known/router-jwks.json`, `exp <= 60s`) via `@c2pig/lab-runtime` (`0.4.4`) with `x-lab-router-secret` accepted as transition fallback.
