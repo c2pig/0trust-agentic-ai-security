@@ -34,7 +34,7 @@ export function PlatformCompare({ sessionId }: { sessionId: string }) {
       {data && !data.enabled && <p role="status">The comparison agent is not turned on in this environment.</p>}
       {data?.message && <p role="alert">{data.message}</p>}
       {data?.enabled && data.rows.length > 0 && (
-        <table className="agentic-platform-table">
+        <table className="data-table" style={{ marginTop: 10 }}>
           <thead><tr><th>Call</th><th>Platform gateway</th><th>Our MCP gateway</th></tr></thead>
           <tbody>
             {data.rows.map((r, i) => (
