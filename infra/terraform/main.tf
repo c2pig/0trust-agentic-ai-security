@@ -24,7 +24,7 @@ data "google_project" "this" {
 # Edge Access + 0trust-lab-router (lab.0trust.dev/*) remain untouched.
 # ==============================================================================
 module "agentic_ai_pages" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloudflare-pages-lab?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloudflare-pages-lab?ref=v1.2.1"
 
   cloudflare_account_id = var.cloudflare_account_id
   cloudflare_zone_id    = var.cloudflare_zone_id
@@ -44,7 +44,7 @@ module "agentic_ai_pages" {
 # Signs RFC 8693 OBO JWTs, OpenID CAEP session-revoked SETs, and MCP attestations.
 # ==============================================================================
 module "kms_signer" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/kms-signer?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/kms-signer?ref=v1.2.1"
 
   gcp_project_id = var.gcp_project_id
   gcp_region     = var.gcp_region
@@ -124,7 +124,7 @@ resource "cloudflare_ai_gateway" "agentic_ai" {
 # IAM-locked EXCLUSIVELY to sa-mcp-gateway (NO allUsers, NO sa-lab-agentic-ai).
 # ==============================================================================
 module "mcp_erp_server" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.1"
 
   gcp_project_id                 = var.gcp_project_id
   gcp_region                     = var.gcp_region
@@ -176,7 +176,7 @@ moved {
 # ONLY service account granted roles/run.invoker on zerotrust-mcp-erp-server.
 # ==============================================================================
 module "mcp_gateway" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.1"
 
   gcp_project_id                 = var.gcp_project_id
   gcp_region                     = var.gcp_region
@@ -250,12 +250,13 @@ moved {
 # Physically CANNOT invoke zerotrust-mcp-erp-server (no roles/run.invoker).
 # ==============================================================================
 module "cloud_run_lab" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-lab?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-lab?ref=v1.2.1"
 
   gcp_project_id                 = var.gcp_project_id
   gcp_region                     = var.gcp_region
   lab_slug                       = "agentic-ai"
   image                          = var.cloud_run_image
+  request_timeout                = "120s"
   environment                    = var.environment
   firestore_collection           = var.firestore_collection
   lab_router_secret_id           = var.lab_router_secret_id
@@ -313,28 +314,18 @@ resource "google_project_iam_member" "agent_runtime_model_armor" {
 }
 
 # ==============================================================================
-# Firestore Native TTL Policies for mcp_registry & caep_revocations (1h TTL)
+# Firestore Native TTL Policy for mcp_registry (1h TTL)
+# Note: caep_revocations.expireAt TTL on the shared (default) database is owned
+# by 0trust-workforce-identity (WB2) to avoid dual-state management.
 # ==============================================================================
 module "mcp_registry_ttl" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/firestore-ttl?ref=v1.2.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/firestore-ttl?ref=v1.2.1"
 
   gcp_project_id = var.gcp_project_id
   collection     = "mcp_registry"
 }
 
-module "caep_revocations_ttl" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/firestore-ttl?ref=v1.2.0"
-
-  gcp_project_id = var.gcp_project_id
-  collection     = "caep_revocations"
-}
-
 moved {
   from = google_firestore_field.mcp_registry_ttl
   to   = module.mcp_registry_ttl.google_firestore_field.this
-}
-
-moved {
-  from = google_firestore_field.caep_revocations_ttl
-  to   = module.caep_revocations_ttl.google_firestore_field.this
 }
