@@ -80,31 +80,6 @@ module "kms_signer" {
   }
 }
 
-moved {
-  from = google_kms_key_ring.agentic_ai
-  to   = module.kms_signer.google_kms_key_ring.this
-}
-
-moved {
-  from = google_kms_crypto_key.obo_caep_signer
-  to   = module.kms_signer.google_kms_crypto_key.this["obo_caep"]
-}
-
-moved {
-  from = google_kms_crypto_key_iam_member.mcp_gateway_signer
-  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["mcp-gateway-signer"]
-}
-
-moved {
-  from = google_kms_crypto_key_iam_member.mcp_gateway_pubkey_viewer
-  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["mcp-gateway-pubkey"]
-}
-
-moved {
-  from = google_kms_crypto_key_iam_member.agent_runtime_kms_signer
-  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["agent-runtime-signer"]
-}
-
 # ==============================================================================
 # Plane 4 · Cloudflare AI Gateway -> Vertex AI Gemini 2.5 Flash + Model Armor
 # ==============================================================================
@@ -149,26 +124,6 @@ module "mcp_erp_server" {
     },
     var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {}
   )
-}
-
-moved {
-  from = google_service_account.mcp_erp_server
-  to   = module.mcp_erp_server.google_service_account.this
-}
-
-moved {
-  from = google_cloud_run_v2_service.mcp_erp_server
-  to   = module.mcp_erp_server.google_cloud_run_v2_service.this
-}
-
-moved {
-  from = google_service_account_iam_member.deployer_act_as_mcp_erp
-  to   = module.mcp_erp_server.google_service_account_iam_member.deployer_act_as
-}
-
-moved {
-  from = google_cloud_run_v2_service_iam_member.deployer_run_developer_mcp_erp
-  to   = module.mcp_erp_server.google_cloud_run_v2_service_iam_member.deployer_run_developer
 }
 
 # ==============================================================================
@@ -217,31 +172,6 @@ resource "google_cloud_run_v2_service_iam_member" "mcp_gateway_invokes_erp" {
   name     = module.mcp_erp_server.service_name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${module.mcp_gateway.service_account_email}"
-}
-
-moved {
-  from = google_service_account.mcp_gateway
-  to   = module.mcp_gateway.google_service_account.this
-}
-
-moved {
-  from = google_project_iam_member.mcp_gateway_datastore_user
-  to   = module.mcp_gateway.google_project_iam_member.datastore_user[0]
-}
-
-moved {
-  from = google_cloud_run_v2_service.mcp_gateway
-  to   = module.mcp_gateway.google_cloud_run_v2_service.this
-}
-
-moved {
-  from = google_service_account_iam_member.deployer_act_as_mcp_gateway
-  to   = module.mcp_gateway.google_service_account_iam_member.deployer_act_as
-}
-
-moved {
-  from = google_cloud_run_v2_service_iam_member.deployer_run_developer_mcp_gateway
-  to   = module.mcp_gateway.google_cloud_run_v2_service_iam_member.deployer_run_developer
 }
 
 # ==============================================================================
@@ -323,9 +253,4 @@ module "mcp_registry_ttl" {
 
   gcp_project_id = var.gcp_project_id
   collection     = "mcp_registry"
-}
-
-moved {
-  from = google_firestore_field.mcp_registry_ttl
-  to   = module.mcp_registry_ttl.google_firestore_field.this
 }
