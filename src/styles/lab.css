@@ -256,7 +256,7 @@
 }
 
 .agentic-chat-meta {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -264,20 +264,20 @@
 }
 
 .agentic-chat-bubble {
-  padding: 7px 11px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.42;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-sm);
 }
 
 .agentic-chat-row.is-user .agentic-chat-bubble {
-  background-color: #0f172a;
-  color: #f8fafc;
-  border-color: #0f172a;
+  background-color: var(--bg-code);
+  color: var(--text-code);
+  border-color: var(--bg-code);
   border-bottom-right-radius: 3px;
 }
 
@@ -286,13 +286,11 @@
 }
 
 .agentic-chat-bubble.is-blocked {
-  border-color: var(--accent-crimson-border);
-  background-color: #fff5f5;
+  border-left: 3px solid var(--accent-crimson);
 }
 
 .agentic-chat-bubble.is-warning {
-  border-color: #fcd34d;
-  background-color: #fffbeb;
+  border-left: 3px solid var(--accent-amber);
 }
 
 .agentic-chat-tool-bar {
@@ -301,19 +299,19 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 5px;
-  margin-bottom: 5px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .agentic-chat-trace-toggle {
-  margin-top: 5px;
+  margin-top: 6px;
   border: none;
   background: transparent;
   padding: 0;
   color: var(--accent-primary);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   cursor: pointer;
   display: inline-flex;
@@ -928,9 +926,9 @@
 }
 
 .guided-result.is-error {
-  border: 1px solid #f1b5b5;
-  background-color: #fdeeee;
-  color: #8a1f1f;
+  border: 1px solid var(--accent-crimson-border);
+  background-color: var(--accent-crimson-dim);
+  color: var(--accent-crimson-ink);
 }
 
 .guided-result-head {
@@ -1017,7 +1015,7 @@
   gap: 10px;
 }
 
-/* Free-style: compact mission cards */
+/* Self-drive: compact mission cards */
 .agentic-mission-bar.is-compact {
   padding: 8px 16px;
 }
@@ -1133,7 +1131,7 @@
   text-decoration-thickness: 2px;
 }
 
-/* Free-style: the control a guided step pointed to */
+/* Self-drive: the control a guided step pointed to */
 @keyframes located-pulse {
   0%, 100% { box-shadow: 0 0 0 3px var(--accent-primary-border); }
   50% { box-shadow: 0 0 0 7px var(--accent-primary-dim); }
@@ -1168,9 +1166,9 @@
   }
 }
 
-.agentic-platform-compare { margin: 12px 0; padding: 10px 14px; border: 1px solid var(--border, #d0d7de); border-radius: 8px; }
-.agentic-platform-compare summary { cursor: pointer; font-weight: 600; }
-.agentic-platform-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-.agentic-platform-table th, .agentic-platform-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, #d0d7de); }
-.agentic-platform-table .is-blocked { color: #b42318; font-weight: 600; }
-.agentic-platform-table .is-allowed { color: #067647; font-weight: 600; }
+.agentic-platform-compare { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--border-subtle); background-color: var(--bg-surface); border-radius: var(--radius-md); }
+.agentic-platform-compare summary { cursor: pointer; font-weight: var(--weight-semibold); font-size: var(--text-sm); }
+.agentic-platform-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: var(--text-sm); }
+.agentic-platform-table th, .agentic-platform-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); }
+.agentic-platform-table .is-blocked { color: var(--accent-crimson-ink); font-weight: var(--weight-semibold); }
+.agentic-platform-table .is-allowed { color: var(--accent-emerald-ink); font-weight: var(--weight-semibold); }

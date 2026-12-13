@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { StatusBadge } from '@c2pig/lab-shell';
 import type { MissionAuditState } from '../../contracts/agenticAiContract.ts';
 
@@ -79,61 +79,71 @@ export const MissionBar: React.FC<MissionBarProps> = ({ missionAudit, latched })
   const open = cards.find((c) => c.id === openId) || null;
 
   return (
-    <section className="agentic-mission-bar is-compact" id="tour-missions" aria-label="Missions">
-      {cards.map((card) => {
-        const done = card.assertions.filter((a) => a.ok || latched.has(a.key)).length;
-        const total = card.assertions.length;
-        const verified = done === total;
-        return (
-          <button
-            key={card.id}
-            type="button"
-            aria-expanded={openId === card.id}
-            className={`agentic-mission-card is-compact ${verified ? 'is-passed' : ''} ${openId === card.id ? 'is-open' : ''}`}
-            onClick={() => setOpenId(openId === card.id ? null : card.id)}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-bold)' }}>{card.name}</span>
-              <StatusBadge tone={verified ? 'allowed' : 'neutral'} size="sm">
-                {verified ? 'Verified' : done > 0 ? 'In progress' : 'Not started'}
-              </StatusBadge>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-              <div className="agentic-mission-bars" aria-hidden="true">
+    <div className="wb-container">
+      <section className="wb-mission-strip" id="tour-missions" aria-label="Missions">
+        {cards.map((card) => {
+          const done = card.assertions.filter((a) => a.ok || latched.has(a.key)).length;
+          const total = card.assertions.length;
+          const verified = done === total;
+          const isOpen = openId === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              aria-expanded={isOpen}
+              className={`wb-mission-card ${verified ? 'is-done' : ''} ${isOpen ? 'is-open' : ''}`.trim()}
+              onClick={() => setOpenId(isOpen ? null : card.id)}
+            >
+              <div className="wb-mission-card-head">
+                <span className="wb-mission-card-name">{card.name}</span>
+                <span className="wb-mission-card-status">
+                  <StatusBadge tone={verified ? 'allowed' : 'neutral'} size="sm" mono={!verified}>
+                    {verified ? 'Verified' : `${done}/${total}`}
+                  </StatusBadge>
+                  <ChevronDown
+                    size={14}
+                    className={`wb-mission-chevron ${isOpen ? 'is-open' : ''}`}
+                    aria-hidden="true"
+                  />
+                </span>
+              </div>
+              <span className="wb-mission-bars" aria-hidden="true">
                 {card.assertions.map((a) => (
                   <span key={a.key} className={a.ok || latched.has(a.key) ? 'is-on' : ''} />
                 ))}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                {done} of {total} steps
               </span>
+            </button>
+          );
+        })}
+        {open && (
+          <div className="wb-mission-detail" role="region" aria-label={open.name}>
+            <div className="wb-mission-detail-head">
+              <strong className="wb-mission-detail-title">
+                {open.name}: {open.goal}
+              </strong>
+              <StatusBadge tone={open.assertions.every((a) => a.ok || latched.has(a.key)) ? 'allowed' : 'neutral'} size="sm" mono>
+                {open.assertions.filter((a) => a.ok || latched.has(a.key)).length}/{open.assertions.length} complete
+              </StatusBadge>
             </div>
-          </button>
-        );
-      })}
-      {open && (
-        <div className="agentic-mission-detail">
-          <div style={{ fontWeight: 'var(--weight-bold)' }}>
-            {open.name}: {open.goal}
+            <ul className="wb-mission-step-list">
+              {open.assertions.map((a) => {
+                const ok = a.ok || latched.has(a.key);
+                return (
+                  <li key={a.key} className={`wb-mission-step-item ${ok ? 'is-done' : ''}`}>
+                    <span className={`wb-mission-step-dot ${ok ? 'is-done' : ''}`} aria-hidden="true">
+                      {ok ? <Check size={12} /> : null}
+                    </span>
+                    <span className="wb-mission-step-text">
+                      <span className="wb-mission-step-label">{a.label}</span>
+                      <span className="wb-mission-step-meta">{a.where}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-          {open.assertions.map((a) => {
-            const ok = a.ok || latched.has(a.key);
-            return (
-              <div key={a.key} className="agentic-assertion-row" style={{ alignItems: 'flex-start' }}>
-                {ok ? (
-                  <CheckCircle2 size={13} style={{ color: 'var(--accent-emerald)', flexShrink: 0, marginTop: 2 }} />
-                ) : (
-                  <Circle size={13} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: 2 }} />
-                )}
-                <span>
-                  {a.label}
-                  <span style={{ display: 'block', color: 'var(--text-muted)' }}>{a.where}</span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </div>
   );
 };

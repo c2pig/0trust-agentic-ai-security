@@ -89,7 +89,7 @@ test('the blast-radius and runaway-agent missions read the kill switch', () => {
   assert.equal(newlyDone(loop, s2, new Set()).length, 3);
 });
 
-test('every step names who, their role and a working control to open in Free-style', () => {
+test('every step names who, their role and a working control to open in Self-drive', () => {
   for (const step of GUIDED_MISSIONS.flatMap((m) => m.steps)) {
     assert.ok(step.who.length > 0 && step.role.length > 0, step.id);
     assert.ok(step.locate.focusIds.length > 0, step.id);

@@ -1,7 +1,7 @@
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
-export type LabMode = 'guided' | 'free';
+export type LabMode = 'guided' | 'self-drive';
 
 const SEEN_KEY = 'agentic-ai.tour.seen';
 
@@ -26,9 +26,9 @@ function stepsFor(mode: LabMode): DriveStep[] {
     {
       element: '#tour-mode-switch',
       popover: {
-        title: 'Guided or Free-style',
+        title: 'Guided or Self-drive',
         description:
-          'Guided walks you through four missions, one step at a time. Free-style opens the full console with every control. You can switch at any time and your progress is kept.'
+          'Guided walks you through four missions, one step at a time. Self-drive opens the full console with every control. You can switch at any time and your progress is kept.'
       }
     }
   ];
@@ -44,7 +44,7 @@ function stepsFor(mode: LabMode): DriveStep[] {
       element: '#tour-lab-controls',
       popover: {
         title: 'Lab controls',
-        description: 'Use Lab Tour to replay this orientation. In Free-style, Reset Session clears the gateway back to its starting state.'
+        description: 'Use Lab Tour to replay this orientation. In Self-drive, Reset Session clears the gateway back to its starting state.'
       }
     }
   ];
