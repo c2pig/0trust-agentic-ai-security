@@ -8,7 +8,7 @@ provider "google" {
 locals {
   resolved_mcp_gateway_image    = var.mcp_gateway_image != "" ? var.mcp_gateway_image : var.cloud_run_image
   resolved_mcp_erp_server_image = var.mcp_erp_server_image != "" ? var.mcp_erp_server_image : var.cloud_run_image
-  kms_key_version_id            = "${google_kms_crypto_key.obo_caep_signer.id}/cryptoKeyVersions/1"
+  kms_key_version_id            = module.kms_signer.key_version_ids["obo_caep"]
   # J08: Agent Identity trust domain of this project (no organization), used to verify the comparison agent's ID token.
   agent_trust_domain = "agents.global.proj-${data.google_project.this.number}.system.id.goog"
   agent_issuer       = "https://sts.googleapis.com/v1/projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/${local.agent_trust_domain}"
@@ -24,7 +24,7 @@ data "google_project" "this" {
 # Edge Access + 0trust-lab-router (lab.0trust.dev/*) remain untouched.
 # ==============================================================================
 module "agentic_ai_pages" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloudflare-pages-lab?ref=v1.1.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloudflare-pages-lab?ref=v1.2.0"
 
   cloudflare_account_id = var.cloudflare_account_id
   cloudflare_zone_id    = var.cloudflare_zone_id
@@ -43,27 +43,66 @@ module "agentic_ai_pages" {
 # Plane 2 · Cryptographic Identity & GCP Cloud KMS (ECDSA P-256 · ~$0.06/mo)
 # Signs RFC 8693 OBO JWTs, OpenID CAEP session-revoked SETs, and MCP attestations.
 # ==============================================================================
-resource "google_kms_key_ring" "agentic_ai" {
-  project  = var.gcp_project_id
-  name     = "kr-agentic-ai"
-  location = var.gcp_region
-}
+module "kms_signer" {
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/kms-signer?ref=v1.2.0"
 
-resource "google_kms_crypto_key" "obo_caep_signer" {
-  name     = "key-obo-caep-es256"
-  key_ring = google_kms_key_ring.agentic_ai.id
-  purpose  = "ASYMMETRIC_SIGN"
+  gcp_project_id = var.gcp_project_id
+  gcp_region     = var.gcp_region
+  key_ring_name  = "kr-agentic-ai"
 
-  version_template {
-    algorithm        = "EC_SIGN_P256_SHA256"
-    protection_level = "SOFTWARE"
+  keys = {
+    obo_caep = {
+      name = "key-obo-caep-es256"
+    }
+  }
+
+  iam_bindings = {
+    mcp-gateway-signer = {
+      key    = "obo_caep"
+      role   = "roles/cloudkms.signerVerifier"
+      member = "serviceAccount:${module.mcp_gateway.service_account_email}"
+    }
+    mcp-gateway-pubkey = {
+      key    = "obo_caep"
+      role   = "roles/cloudkms.publicKeyViewer"
+      member = "serviceAccount:${module.mcp_gateway.service_account_email}"
+    }
+    agent-runtime-signer = {
+      key    = "obo_caep"
+      role   = "roles/cloudkms.signerVerifier"
+      member = "serviceAccount:${module.cloud_run_lab.service_account_email}"
+    }
   }
 
   labels = {
-    managed-by  = "terraform"
     environment = var.environment
     lab         = "agentic-ai"
   }
+}
+
+moved {
+  from = google_kms_key_ring.agentic_ai
+  to   = module.kms_signer.google_kms_key_ring.this
+}
+
+moved {
+  from = google_kms_crypto_key.obo_caep_signer
+  to   = module.kms_signer.google_kms_crypto_key.this["obo_caep"]
+}
+
+moved {
+  from = google_kms_crypto_key_iam_member.mcp_gateway_signer
+  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["mcp-gateway-signer"]
+}
+
+moved {
+  from = google_kms_crypto_key_iam_member.mcp_gateway_pubkey_viewer
+  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["mcp-gateway-pubkey"]
+}
+
+moved {
+  from = google_kms_crypto_key_iam_member.agent_runtime_kms_signer
+  to   = module.kms_signer.google_kms_crypto_key_iam_member.bindings["agent-runtime-signer"]
 }
 
 # ==============================================================================
@@ -84,19 +123,17 @@ resource "cloudflare_ai_gateway" "agentic_ai" {
 # Plane 6 · Downstream MCP Server (zerotrust-mcp-erp-server · min=0)
 # IAM-locked EXCLUSIVELY to sa-mcp-gateway (NO allUsers, NO sa-lab-agentic-ai).
 # ==============================================================================
-resource "google_service_account" "mcp_erp_server" {
-  project      = var.gcp_project_id
-  account_id   = "sa-mcp-erp-server"
-  display_name = "0trust.dev MCP ERP Server (agentic-ai)"
-  description  = "Least-privilege runtime identity for zerotrust-mcp-erp-server (zero project IAM)."
-}
+module "mcp_erp_server" {
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.0"
 
-resource "google_cloud_run_v2_service" "mcp_erp_server" {
-  project             = var.gcp_project_id
-  name                = "zerotrust-mcp-erp-server"
-  location            = var.gcp_region
-  ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+  gcp_project_id                 = var.gcp_project_id
+  gcp_region                     = var.gcp_region
+  service_name                   = "zerotrust-mcp-erp-server"
+  service_account_id             = "sa-mcp-erp-server"
+  service_account_display_name   = "0trust.dev MCP ERP Server (agentic-ai)"
+  service_account_description    = "Least-privilege runtime identity for zerotrust-mcp-erp-server (zero project IAM)."
+  image                          = local.resolved_mcp_erp_server_image
+  deployer_service_account_email = var.deployer_service_account_email
 
   labels = {
     managed-by  = "terraform"
@@ -105,113 +142,52 @@ resource "google_cloud_run_v2_service" "mcp_erp_server" {
     plane       = "mcp-tool-server"
   }
 
-  template {
-    service_account = google_service_account.mcp_erp_server.email
-    timeout         = "30s"
+  plain_env_vars = merge(
+    {
+      ENVIRONMENT       = var.environment
+      OTEL_SERVICE_NAME = "zerotrust-mcp-erp-server"
+    },
+    var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {}
+  )
+}
 
-    scaling {
-      min_instance_count = 0
-      max_instance_count = 2
-    }
+moved {
+  from = google_service_account.mcp_erp_server
+  to   = module.mcp_erp_server.google_service_account.this
+}
 
-    containers {
-      image = local.resolved_mcp_erp_server_image
+moved {
+  from = google_cloud_run_v2_service.mcp_erp_server
+  to   = module.mcp_erp_server.google_cloud_run_v2_service.this
+}
 
-      ports {
-        container_port = 8080
-      }
+moved {
+  from = google_service_account_iam_member.deployer_act_as_mcp_erp
+  to   = module.mcp_erp_server.google_service_account_iam_member.deployer_act_as
+}
 
-      resources {
-        limits = {
-          cpu    = "1"
-          memory = "256Mi"
-        }
-        cpu_idle          = true
-        startup_cpu_boost = true
-      }
-
-      startup_probe {
-        http_get {
-          path = "/healthz"
-          port = 8080
-        }
-        initial_delay_seconds = 0
-        timeout_seconds       = 3
-        period_seconds        = 5
-        failure_threshold     = 10
-      }
-
-      env {
-        name  = "ENVIRONMENT"
-        value = var.environment
-      }
-      env {
-        name  = "OTEL_SERVICE_NAME"
-        value = "zerotrust-mcp-erp-server"
-      }
-
-      dynamic "env" {
-        for_each = var.otlp_endpoint != "" ? [var.otlp_endpoint] : []
-        content {
-          name  = "OTLP_ENDPOINT"
-          value = env.value
-        }
-      }
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [
-      template[0].containers[0].image,
-    ]
-  }
+moved {
+  from = google_cloud_run_v2_service_iam_member.deployer_run_developer_mcp_erp
+  to   = module.mcp_erp_server.google_cloud_run_v2_service_iam_member.deployer_run_developer
 }
 
 # ==============================================================================
 # Plane 5 · MCP Security Gateway (zerotrust-mcp-gateway · sa-mcp-gateway · min=0)
 # ONLY service account granted roles/run.invoker on zerotrust-mcp-erp-server.
 # ==============================================================================
-resource "google_service_account" "mcp_gateway" {
-  project      = var.gcp_project_id
-  account_id   = "sa-mcp-gateway"
-  display_name = "0trust.dev MCP Security Gateway (agentic-ai)"
-  description  = "Trusted MCP Control Plane identity; sole invoker of zerotrust-mcp-erp-server."
-}
+module "mcp_gateway" {
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-service?ref=v1.2.0"
 
-resource "google_project_iam_member" "mcp_gateway_datastore_user" {
-  project = var.gcp_project_id
-  role    = "roles/datastore.user"
-  member  = "serviceAccount:${google_service_account.mcp_gateway.email}"
-}
-
-resource "google_kms_crypto_key_iam_member" "mcp_gateway_signer" {
-  crypto_key_id = google_kms_crypto_key.obo_caep_signer.id
-  role          = "roles/cloudkms.signerVerifier"
-  member        = "serviceAccount:${google_service_account.mcp_gateway.email}"
-}
-
-resource "google_kms_crypto_key_iam_member" "mcp_gateway_pubkey_viewer" {
-  crypto_key_id = google_kms_crypto_key.obo_caep_signer.id
-  role          = "roles/cloudkms.publicKeyViewer"
-  member        = "serviceAccount:${google_service_account.mcp_gateway.email}"
-}
-
-# CRITICAL IAM ISOLATION BOUNDARY:
-# ONLY sa-mcp-gateway can invoke zerotrust-mcp-erp-server.
-resource "google_cloud_run_v2_service_iam_member" "mcp_gateway_invokes_erp" {
-  project  = var.gcp_project_id
-  location = var.gcp_region
-  name     = google_cloud_run_v2_service.mcp_erp_server.name
-  role     = "roles/run.invoker"
-  member   = "serviceAccount:${google_service_account.mcp_gateway.email}"
-}
-
-resource "google_cloud_run_v2_service" "mcp_gateway" {
-  project             = var.gcp_project_id
-  name                = "zerotrust-mcp-gateway"
-  location            = var.gcp_region
-  ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+  gcp_project_id                 = var.gcp_project_id
+  gcp_region                     = var.gcp_region
+  service_name                   = "zerotrust-mcp-gateway"
+  service_account_id             = "sa-mcp-gateway"
+  service_account_display_name   = "0trust.dev MCP Security Gateway (agentic-ai)"
+  service_account_description    = "Trusted MCP Control Plane identity; sole invoker of zerotrust-mcp-erp-server."
+  image                          = local.resolved_mcp_gateway_image
+  memory                         = "512Mi"
+  enable_datastore               = true
+  deployer_service_account_email = var.deployer_service_account_email
 
   labels = {
     managed-by  = "terraform"
@@ -220,89 +196,52 @@ resource "google_cloud_run_v2_service" "mcp_gateway" {
     plane       = "mcp-security-gateway"
   }
 
-  template {
-    service_account = google_service_account.mcp_gateway.email
-    timeout         = "30s"
+  plain_env_vars = merge(
+    {
+      ENVIRONMENT                       = var.environment
+      OTEL_SERVICE_NAME                 = "zerotrust-mcp-gateway"
+      MCP_ERP_SERVER_URL                = module.mcp_erp_server.service_uri
+      GCP_KMS_KEY_VERSION               = local.kms_key_version_id
+      FIRESTORE_MCP_REGISTRY_COLLECTION = "mcp_registry"
+      FIRESTORE_CAEP_COLLECTION         = "caep_revocations"
+    },
+    var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {}
+  )
+}
 
-    scaling {
-      min_instance_count = 0
-      max_instance_count = 2
-    }
+# CRITICAL IAM ISOLATION BOUNDARY:
+# ONLY sa-mcp-gateway can invoke zerotrust-mcp-erp-server.
+resource "google_cloud_run_v2_service_iam_member" "mcp_gateway_invokes_erp" {
+  project  = var.gcp_project_id
+  location = var.gcp_region
+  name     = module.mcp_erp_server.service_name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${module.mcp_gateway.service_account_email}"
+}
 
-    containers {
-      image = local.resolved_mcp_gateway_image
+moved {
+  from = google_service_account.mcp_gateway
+  to   = module.mcp_gateway.google_service_account.this
+}
 
-      ports {
-        container_port = 8080
-      }
+moved {
+  from = google_project_iam_member.mcp_gateway_datastore_user
+  to   = module.mcp_gateway.google_project_iam_member.datastore_user[0]
+}
 
-      resources {
-        limits = {
-          cpu    = "1"
-          memory = "512Mi"
-        }
-        cpu_idle          = true
-        startup_cpu_boost = true
-      }
+moved {
+  from = google_cloud_run_v2_service.mcp_gateway
+  to   = module.mcp_gateway.google_cloud_run_v2_service.this
+}
 
-      startup_probe {
-        http_get {
-          path = "/healthz"
-          port = 8080
-        }
-        initial_delay_seconds = 0
-        timeout_seconds       = 3
-        period_seconds        = 5
-        failure_threshold     = 10
-      }
+moved {
+  from = google_service_account_iam_member.deployer_act_as_mcp_gateway
+  to   = module.mcp_gateway.google_service_account_iam_member.deployer_act_as
+}
 
-      env {
-        name  = "ENVIRONMENT"
-        value = var.environment
-      }
-      env {
-        name  = "OTEL_SERVICE_NAME"
-        value = "zerotrust-mcp-gateway"
-      }
-      env {
-        name  = "MCP_ERP_SERVER_URL"
-        value = google_cloud_run_v2_service.mcp_erp_server.uri
-      }
-      env {
-        name  = "GCP_KMS_KEY_VERSION"
-        value = local.kms_key_version_id
-      }
-      env {
-        name  = "FIRESTORE_MCP_REGISTRY_COLLECTION"
-        value = "mcp_registry"
-      }
-      env {
-        name  = "FIRESTORE_CAEP_COLLECTION"
-        value = "caep_revocations"
-      }
-
-      dynamic "env" {
-        for_each = var.otlp_endpoint != "" ? [var.otlp_endpoint] : []
-        content {
-          name  = "OTLP_ENDPOINT"
-          value = env.value
-        }
-      }
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [
-      template[0].containers[0].image,
-    ]
-  }
-
-  depends_on = [
-    google_project_iam_member.mcp_gateway_datastore_user,
-    google_kms_crypto_key_iam_member.mcp_gateway_signer,
-    google_kms_crypto_key_iam_member.mcp_gateway_pubkey_viewer,
-    google_cloud_run_v2_service_iam_member.mcp_gateway_invokes_erp,
-  ]
+moved {
+  from = google_cloud_run_v2_service_iam_member.deployer_run_developer_mcp_gateway
+  to   = module.mcp_gateway.google_cloud_run_v2_service_iam_member.deployer_run_developer
 }
 
 # ==============================================================================
@@ -311,7 +250,7 @@ resource "google_cloud_run_v2_service" "mcp_gateway" {
 # Physically CANNOT invoke zerotrust-mcp-erp-server (no roles/run.invoker).
 # ==============================================================================
 module "cloud_run_lab" {
-  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-lab?ref=v1.1.0"
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-lab?ref=v1.2.0"
 
   gcp_project_id                 = var.gcp_project_id
   gcp_region                     = var.gcp_region
@@ -331,7 +270,7 @@ module "cloud_run_lab" {
       CF_ACCOUNT_ID        = var.cloudflare_account_id
       CF_AI_GATEWAY_ID     = cloudflare_ai_gateway.agentic_ai.id
       GCP_KMS_KEY_VERSION  = local.kms_key_version_id
-      MCP_GATEWAY_URL      = google_cloud_run_v2_service.mcp_gateway.uri
+      MCP_GATEWAY_URL      = module.mcp_gateway.service_uri
       LLM_SANDBOX_FALLBACK = var.llm_sandbox_fallback ? "true" : "false"
     },
     var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {},
@@ -355,19 +294,12 @@ module "cloud_run_lab" {
 resource "google_cloud_run_v2_service_iam_member" "agent_runtime_invokes_gateway" {
   project  = var.gcp_project_id
   location = var.gcp_region
-  name     = google_cloud_run_v2_service.mcp_gateway.name
+  name     = module.mcp_gateway.service_name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${module.cloud_run_lab.service_account_email}"
 }
 
-# 2. Keyless GCP Cloud KMS signing for RFC 8693 OBO JWTs & CAEP SETs.
-resource "google_kms_crypto_key_iam_member" "agent_runtime_kms_signer" {
-  crypto_key_id = google_kms_crypto_key.obo_caep_signer.id
-  role          = "roles/cloudkms.signerVerifier"
-  member        = "serviceAccount:${module.cloud_run_lab.service_account_email}"
-}
-
-# 3. Keyless GCP Vertex AI (Gemini 2.5 Flash) & Model Armor access.
+# 2. Keyless GCP Vertex AI (Gemini 2.5 Flash) & Model Armor access.
 resource "google_project_iam_member" "agent_runtime_vertex_ai" {
   project = var.gcp_project_id
   role    = "roles/aiplatform.user"
@@ -383,55 +315,26 @@ resource "google_project_iam_member" "agent_runtime_model_armor" {
 # ==============================================================================
 # Firestore Native TTL Policies for mcp_registry & caep_revocations (1h TTL)
 # ==============================================================================
-resource "google_firestore_field" "mcp_registry_ttl" {
-  project    = var.gcp_project_id
-  database   = "(default)"
-  collection = "mcp_registry"
-  field      = "expireAt"
+module "mcp_registry_ttl" {
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/firestore-ttl?ref=v1.2.0"
 
-  ttl_config {}
+  gcp_project_id = var.gcp_project_id
+  collection     = "mcp_registry"
 }
 
-resource "google_firestore_field" "caep_revocations_ttl" {
-  project    = var.gcp_project_id
-  database   = "(default)"
-  collection = "caep_revocations"
-  field      = "expireAt"
+module "caep_revocations_ttl" {
+  source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/firestore-ttl?ref=v1.2.0"
 
-  ttl_config {}
+  gcp_project_id = var.gcp_project_id
+  collection     = "caep_revocations"
 }
 
-# ==============================================================================
-# Scoped Deployer IAM for GitHub Actions CI/CD (zerotrust-mcp-gateway & erp)
-# ==============================================================================
-resource "google_service_account_iam_member" "deployer_act_as_mcp_gateway" {
-  count              = var.deployer_service_account_email != "" ? 1 : 0
-  service_account_id = google_service_account.mcp_gateway.name
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${var.deployer_service_account_email}"
+moved {
+  from = google_firestore_field.mcp_registry_ttl
+  to   = module.mcp_registry_ttl.google_firestore_field.this
 }
 
-resource "google_service_account_iam_member" "deployer_act_as_mcp_erp" {
-  count              = var.deployer_service_account_email != "" ? 1 : 0
-  service_account_id = google_service_account.mcp_erp_server.name
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${var.deployer_service_account_email}"
-}
-
-resource "google_cloud_run_v2_service_iam_member" "deployer_run_developer_mcp_gateway" {
-  count    = var.deployer_service_account_email != "" ? 1 : 0
-  project  = var.gcp_project_id
-  location = var.gcp_region
-  name     = google_cloud_run_v2_service.mcp_gateway.name
-  role     = "roles/run.developer"
-  member   = "serviceAccount:${var.deployer_service_account_email}"
-}
-
-resource "google_cloud_run_v2_service_iam_member" "deployer_run_developer_mcp_erp" {
-  count    = var.deployer_service_account_email != "" ? 1 : 0
-  project  = var.gcp_project_id
-  location = var.gcp_region
-  name     = google_cloud_run_v2_service.mcp_erp_server.name
-  role     = "roles/run.developer"
-  member   = "serviceAccount:${var.deployer_service_account_email}"
+moved {
+  from = google_firestore_field.caep_revocations_ttl
+  to   = module.caep_revocations_ttl.google_firestore_field.this
 }

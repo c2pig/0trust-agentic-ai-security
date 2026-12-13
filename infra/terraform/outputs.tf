@@ -7,17 +7,17 @@ output "cloud_run_service_url" {
 }
 
 output "mcp_gateway_service_url" {
-  value       = google_cloud_run_v2_service.mcp_gateway.uri
+  value       = module.mcp_gateway.service_uri
   description = "IAM-locked zerotrust-mcp-gateway Cloud Run v2 URI."
 }
 
 output "mcp_erp_server_service_url" {
-  value       = google_cloud_run_v2_service.mcp_erp_server.uri
+  value       = module.mcp_erp_server.service_uri
   description = "IAM-locked zerotrust-mcp-erp-server Cloud Run v2 URI (invocable ONLY by sa-mcp-gateway)."
 }
 
 output "kms_crypto_key_id" {
-  value       = google_kms_crypto_key.obo_caep_signer.id
+  value       = module.kms_signer.key_ids["obo_caep"]
   description = "GCP Cloud KMS ECDSA P-256 signing key resource ID."
 }
 
