@@ -28,7 +28,7 @@ export interface GuidedModeProps {
   onLocate: (step: GuidedStep) => void;
   onNextMission: () => void;
   onRestartMission: () => void;
-  onOpenFreeStyle: () => void;
+  onOpenSelfDrive: () => void;
   onReplay: () => void;
 }
 
@@ -66,7 +66,7 @@ export const GuidedMode: React.FC<GuidedModeProps> = ({
   onLocate,
   onNextMission,
   onRestartMission,
-  onOpenFreeStyle,
+  onOpenSelfDrive,
   onReplay
 }) => {
   const [openStepId, setOpenStepId] = React.useState<string | null>(null);
@@ -184,7 +184,7 @@ export const GuidedMode: React.FC<GuidedModeProps> = ({
                               <dd>
                                 <span>{s.where}</span>
                                 <button type="button" className="guided-where" onClick={() => onLocate(s)}>
-                                  Show in Free-style
+                                  Show in Self-drive
                                   <ExternalLink size={11} />
                                 </button>
                               </dd>
@@ -229,7 +229,7 @@ export const GuidedMode: React.FC<GuidedModeProps> = ({
                         <dd>
                           <span>{step.where}</span>
                           <button type="button" className="guided-where" onClick={() => onLocate(step)}>
-                            Show in Free-style
+                            Show in Self-drive
                             <ExternalLink size={11} />
                           </button>
                         </dd>
@@ -275,7 +275,7 @@ export const GuidedMode: React.FC<GuidedModeProps> = ({
 
               <div className="guided-quiet">
                 <span>
-                  <b>Not part of this mission:</b> {mission.quiet} They stay available: open Free-style to try them.
+                  <b>Not part of this mission:</b> {mission.quiet} They stay available: open Self-drive to try them.
                 </span>
                 {!verified && (
                   <button type="button" className="guided-link" disabled={busy} onClick={onRestartMission}>
@@ -304,9 +304,9 @@ export const GuidedMode: React.FC<GuidedModeProps> = ({
                 ))}
               </ul>
               <div className="guided-actions">
-                <button type="button" className="btn btn-dark guided-run" onClick={onOpenFreeStyle}>
+                <button type="button" className="btn btn-dark guided-run" onClick={onOpenSelfDrive}>
                   <Compass size={15} />
-                  <span>Keep exploring in Free-style</span>
+                  <span>Keep exploring in Self-drive</span>
                 </button>
                 <button type="button" className="btn btn-secondary guided-run" onClick={onReplay}>
                   Replay this lab

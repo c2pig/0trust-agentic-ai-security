@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Columns2, Compass, ListChecks, Monitor, RotateCcw, Shield } from 'lucide-react';
 import {
+  LocatedStepBanner,
   RoleSwitcherBar,
+  SegmentedControl,
+  WorkbenchHeader,
   XRayTelemetryDrawer,
   useVerifiedUser,
   type ObservabilitySpan,
@@ -45,7 +48,8 @@ const MODE_KEY = 'agentic-ai.labMode';
 
 function readStoredMode(): LabMode {
   try {
-    return window.localStorage.getItem(MODE_KEY) === 'free' ? 'free' : 'guided';
+    const stored = window.localStorage.getItem(MODE_KEY);
+    return stored === 'self-drive' || stored === 'free' ? 'self-drive' : 'guided';
   } catch {
     return 'guided';
   }
@@ -434,7 +438,7 @@ export const AgenticAiGatewayPage: React.FC = () => {
     setMissionIndex(0);
   };
 
-  // "Where" on a guided step: open Free-style on the tab or persona that holds the working control and highlight it.
+  // "Where" on a guided step: open Self-drive on the tab or persona that holds the working control and highlight it.
   const handleLocate = (step: GuidedStep) => {
     const target = step.locate;
     setViewMode('split');
@@ -446,7 +450,7 @@ export const AgenticAiGatewayPage: React.FC = () => {
       setControlTab(target.tab);
       setMobileSeat('ai-secops');
     }
-    changeMode('free');
+    changeMode('self-drive');
     setLocated({ ids: target.focusIds, from: step.label, nonce: Date.now() });
   };
 
@@ -460,9 +464,9 @@ export const AgenticAiGatewayPage: React.FC = () => {
     }
   };
 
-  // Highlight the located control once Free-style has rendered it.
+  // Highlight the located control once Self-drive has rendered it.
   useEffect(() => {
-    if (!located || labMode !== 'free') return;
+    if (!located || labMode !== 'self-drive') return;
     let cleanup: (() => void) | null = null;
     const timer = window.setTimeout(() => {
       const els = located.ids
@@ -490,7 +494,7 @@ export const AgenticAiGatewayPage: React.FC = () => {
     if (add.length > 0) setCompletedSteps((prev) => new Set([...prev, ...add]));
   }, [state, missionIndex, completedSteps]);
 
-  // Free-style mission cards latch too, so a later step cannot turn an earned mission red.
+  // Self-drive mission cards latch too, so a later step cannot turn an earned mission red.
   useEffect(() => {
     const earned = buildMissionCards(state.missionAudit).flatMap((c) => c.assertions.filter((a) => a.ok).map((a) => a.key));
     if (earned.some((k) => !latchedAssertions.has(k))) {
@@ -535,89 +539,52 @@ export const AgenticAiGatewayPage: React.FC = () => {
   const showControlDesktop = viewMode === 'split' || viewMode === 'control-plane';
 
   return (
-    <div className="agentic-shell">
-      <header className="agentic-topbar">
-        <div className="agentic-topbar-left">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Shield size={20} style={{ color: 'var(--accent-primary)' }} />
-            <span style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-bold)' }}>
-              0trust.dev · Agentic AI Security
-            </span>
-          </div>
-        </div>
-
-        <div className="agentic-topbar-right">
-          <div
-            className="agentic-segmented agentic-mode-segmented"
-            id="tour-mode-switch"
-            role="group"
-            aria-label="Lab mode"
-          >
-            <button
-              type="button"
-              className={`agentic-segmented-btn ${labMode === 'guided' ? 'is-active' : ''}`}
-              onClick={() => changeMode('guided')}
-            >
-              <ListChecks size={14} />
-              <span>Guided</span>
-            </button>
-            <button
-              type="button"
-              className={`agentic-segmented-btn ${labMode === 'free' ? 'is-active' : ''}`}
-              onClick={() => changeMode('free')}
-            >
-              <Columns2 size={14} />
-              <span>Free-style</span>
-            </button>
-          </div>
-
-          {labMode === 'free' && (
-            <div
-              className="agentic-segmented agentic-desktop-toggle"
-              role="group"
-              aria-label="Workspace layout mode"
-            >
-              <button
-                type="button"
-                className={`agentic-segmented-btn ${viewMode === 'split' ? 'is-active' : ''}`}
-                onClick={() => setViewMode('split')}
-              >
-                <Columns2 size={14} />
-                <span>Split View</span>
-              </button>
-              <button
-                type="button"
-                className={`agentic-segmented-btn ${viewMode === 'agent' ? 'is-active' : ''}`}
-                onClick={() => setViewMode('agent')}
-              >
-                <Monitor size={14} />
-                <span>Agent Only</span>
-              </button>
-              <button
-                type="button"
-                className={`agentic-segmented-btn ${viewMode === 'control-plane' ? 'is-active' : ''}`}
-                onClick={() => setViewMode('control-plane')}
-              >
-                <Shield size={14} />
-                <span>Control Plane Only</span>
-              </button>
-            </div>
-          )}
-
-          <div id="tour-lab-controls" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => startLabTour(labMode)}>
-              <Compass size={14} />
-              <span>Lab Tour</span>
-            </button>
-            {labMode === 'free' && (
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={handleReset}>
-                <RotateCcw size={14} />
-                <span>Reset Session</span>
-              </button>
+    <div className="wb-shell">
+      <WorkbenchHeader
+        title="0trust.dev · Agentic AI Security"
+        icon={<Shield size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />}
+        backHref="/"
+        backLabel="All Labs"
+        actions={
+          <>
+            <SegmentedControl<LabMode>
+              id="tour-mode-switch"
+              ariaLabel="Lab mode"
+              value={labMode}
+              onChange={changeMode}
+              options={[
+                { id: 'guided', label: 'Guided', icon: <ListChecks size={14} /> },
+                { id: 'self-drive', label: 'Self-drive', icon: <Columns2 size={14} /> }
+              ]}
+            />
+            {labMode === 'self-drive' && (
+              <SegmentedControl<ViewMode>
+                className="wb-desktop-only"
+                ariaLabel="Workspace layout mode"
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { id: 'split', label: 'Split View', icon: <Columns2 size={14} /> },
+                  { id: 'agent', label: 'Agent Only', icon: <Monitor size={14} /> },
+                  { id: 'control-plane', label: 'Control Plane', icon: <Shield size={14} /> }
+                ]}
+              />
             )}
-          </div>
-        </div>
-      </header>
+            <div id="tour-lab-controls" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => startLabTour(labMode)}>
+                <Compass size={14} />
+                <span>Lab Tour</span>
+              </button>
+              {labMode === 'self-drive' && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={handleReset}>
+                  <RotateCcw size={13} />
+                  <span>Reset Session</span>
+                </button>
+              )}
+            </div>
+          </>
+        }
+      />
 
       {labMode === 'guided' ? (
         <GuidedMode
@@ -631,67 +598,62 @@ export const AgenticAiGatewayPage: React.FC = () => {
           onLocate={handleLocate}
           onNextMission={handleNextMission}
           onRestartMission={handleRestartMission}
-          onOpenFreeStyle={() => changeMode('free')}
+          onOpenSelfDrive={() => changeMode('self-drive')}
           onReplay={handleReplay}
         />
       ) : (
         <>
-      <MissionBar missionAudit={state.missionAudit} latched={latchedAssertions} />
-      <PlatformCompare sessionId={sessionId} />
+          <MissionBar missionAudit={state.missionAudit} latched={latchedAssertions} />
+          <div className="wb-container">
+            <PlatformCompare sessionId={sessionId} />
+          </div>
 
-      {located && (
-        <div className="agentic-located-banner" role="status">
-          <span>
-            Showing where to do: <b>{located.from}</b>
-          </span>
-          <button type="button" className="btn btn-dark" onClick={() => changeMode('guided')}>
-            Back to Guided
-          </button>
-        </div>
-      )}
-
-      <div className="agentic-mobile-switcher">
-        <RoleSwitcherBar
-          seats={mobileSeats}
-          activeSeatId={mobileSeat}
-          onSelectSeat={setMobileSeat}
-          currentUserName={verifiedUser.name}
-          ariaLabel="Switch between FinCore Agent and MCP Gateway Control Plane"
-        />
-      </div>
-
-      <main className="agentic-workspace">
-        <div className={viewMode === 'split' ? 'agentic-split-grid' : 'agentic-single-grid'}>
-          {showAgentDesktop && (
-            <div id="tour-agent-pane" className={mobileSeat === 'fincore-agent' ? '' : 'hidden-mobile'}>
-              <FinCoreAgentPane
-                activeUserId={activeUserId}
-                onSelectUser={handleSelectUser}
-                onInvokeAction={handleInvokeAction}
-                onSendPrompt={handleSendPrompt}
-                chatByUser={chatByUser}
-                busy={busy}
-                expandSignal={expandSignal}
-              />
-            </div>
+          {located && (
+            <LocatedStepBanner from={located.from} onBack={() => changeMode('guided')} />
           )}
 
-          {showControlDesktop && (
-            <div id="tour-control-plane" className={mobileSeat === 'ai-secops' ? '' : 'hidden-mobile'}>
-              <McpGatewayControlPlane
-                state={state}
-                secConsultantName={secConsultantName}
-                activeTab={controlTab}
-                onChangeTab={setControlTab}
-                onInspectEvent={setInspectedEvent}
-                onTogglePolicy={handleTogglePolicy}
-                onToggleKillSwitch={handleToggleKillSwitch}
-                busy={busy}
-              />
+          <div className="wb-container wb-mobile-switcher">
+            <RoleSwitcherBar
+              seats={mobileSeats}
+              activeSeatId={mobileSeat}
+              onSelectSeat={setMobileSeat}
+              currentUserName={verifiedUser.name}
+              ariaLabel="Switch between FinCore Agent and MCP Gateway Control Plane"
+            />
+          </div>
+
+          <main className="wb-container wb-workspace">
+            <div className={viewMode === 'split' ? 'wb-split-grid' : 'wb-single-grid'}>
+              {showAgentDesktop && (
+                <div id="tour-agent-pane" className={mobileSeat === 'fincore-agent' ? '' : 'wb-hidden-mobile'}>
+                  <FinCoreAgentPane
+                    activeUserId={activeUserId}
+                    onSelectUser={handleSelectUser}
+                    onInvokeAction={handleInvokeAction}
+                    onSendPrompt={handleSendPrompt}
+                    chatByUser={chatByUser}
+                    busy={busy}
+                    expandSignal={expandSignal}
+                  />
+                </div>
+              )}
+
+              {showControlDesktop && (
+                <div id="tour-control-plane" className={mobileSeat === 'ai-secops' ? '' : 'wb-hidden-mobile'}>
+                  <McpGatewayControlPlane
+                    state={state}
+                    secConsultantName={secConsultantName}
+                    activeTab={controlTab}
+                    onChangeTab={setControlTab}
+                    onInspectEvent={setInspectedEvent}
+                    onTogglePolicy={handleTogglePolicy}
+                    onToggleKillSwitch={handleToggleKillSwitch}
+                    busy={busy}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </main>
+          </main>
         </>
       )}
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Activity, Lock, OctagonAlert, Shield, ShieldAlert } from 'lucide-react';
-import { StatusBadge } from '@c2pig/lab-shell';
+import { SegmentedControl, StatusBadge } from '@c2pig/lab-shell';
 import {
   AGENT_USERS,
   MCP_TOOL_REGISTRY,
@@ -83,15 +83,15 @@ export const McpGatewayControlPlane: React.FC<McpGatewayControlPlaneProps> = ({
   const goodCount = monitoredEvents.filter((e) => e.category === 'good').length;
 
   return (
-    <section className="agentic-pane" aria-label="MCP Security Gateway Control Plane">
-      <header className="agentic-pane-header is-sec-header">
+    <section className="wb-pane" aria-label="MCP Security Gateway Control Plane">
+      <header className="wb-pane-header wb-pane-header--sec">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Shield size={18} style={{ color: 'var(--surface-header-sec-accent, #059669)' }} />
+          <Shield size={18} style={{ color: 'var(--surface-header-sec-accent)', flexShrink: 0 }} />
           <div>
-            <div style={{ fontSize: 'var(--text-md)', fontWeight: 'var(--weight-bold)' }}>
+            <div className="wb-pane-title">
               MCP Security Gateway &amp; AI SecOps Console
             </div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+            <div className="wb-pane-subtitle">
               {secConsultantName} · AI Security Consultant (You)
             </div>
           </div>
@@ -107,12 +107,12 @@ export const McpGatewayControlPlane: React.FC<McpGatewayControlPlaneProps> = ({
         )}
       </header>
 
-      <div className="agentic-tabs" role="tablist" aria-label="Control Plane Sections">
+      <div className="wb-tabs" role="tablist" aria-label="Control Plane Sections">
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'telemetry'}
-          className={`agentic-tab ${activeTab === 'telemetry' ? 'is-active' : ''}`}
+          className={`wb-tab ${activeTab === 'telemetry' ? 'is-active' : ''}`}
           onClick={() => onChangeTab('telemetry')}
         >
           <Activity size={14} />
@@ -128,7 +128,7 @@ export const McpGatewayControlPlane: React.FC<McpGatewayControlPlaneProps> = ({
           type="button"
           role="tab"
           aria-selected={activeTab === 'policies'}
-          className={`agentic-tab ${activeTab === 'policies' ? 'is-active' : ''}`}
+          className={`wb-tab ${activeTab === 'policies' ? 'is-active' : ''}`}
           onClick={() => onChangeTab('policies')}
         >
           <Lock size={14} />
@@ -139,7 +139,7 @@ export const McpGatewayControlPlane: React.FC<McpGatewayControlPlaneProps> = ({
           type="button"
           role="tab"
           aria-selected={activeTab === 'kill-switch'}
-          className={`agentic-tab ${activeTab === 'kill-switch' ? 'is-active' : ''}`}
+          className={`wb-tab ${activeTab === 'kill-switch' ? 'is-active' : ''}`}
           onClick={() => onChangeTab('kill-switch')}
         >
           <OctagonAlert size={14} />
@@ -147,26 +147,20 @@ export const McpGatewayControlPlane: React.FC<McpGatewayControlPlaneProps> = ({
         </button>
       </div>
 
-      <div className="agentic-pane-body">
+      <div className="wb-pane-body">
         {activeTab === 'telemetry' && (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <div className="agentic-segmented" role="group" aria-label="Filter gateway telemetry events">
-                {([
+              <SegmentedControl<'all' | 'bad' | 'good'>
+                ariaLabel="Filter gateway telemetry events"
+                value={filter}
+                onChange={setFilter}
+                options={[
                   { id: 'all', label: `All Events (${monitoredEvents.length})` },
                   { id: 'bad', label: `Threats & Blocked (${badCount})` },
                   { id: 'good', label: `Authorized (${goodCount})` }
-                ] as const).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`agentic-segmented-btn ${filter === item.id ? 'is-active' : ''}`}
-                    onClick={() => setFilter(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+                ]}
+              />
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
                 Click any row to open Slide-Over Forensic Drawer
               </span>

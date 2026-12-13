@@ -10,7 +10,7 @@ import {
   Sparkles,
   UserCheck
 } from 'lucide-react';
-import { CodeProofBlock, StatusBadge } from '@c2pig/lab-shell';
+import { CodeProofBlock, SegmentedControl, StatusBadge } from '@c2pig/lab-shell';
 import {
   AGENT_ACTIONS,
   AGENT_USERS,
@@ -85,43 +85,33 @@ export const FinCoreAgentPane: React.FC<FinCoreAgentPaneProps> = ({
   };
 
   return (
-    <section className="agentic-pane" aria-label="FinCore Personal AI Agent Chat Window">
-      <header className="agentic-pane-header is-ops-header">
+    <section className="wb-pane" aria-label="FinCore Personal AI Agent Chat Window">
+      <header className="wb-pane-header wb-pane-header--ops">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <Bot size={16} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+          <Bot size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-bold)', whiteSpace: 'nowrap' }}>
-              FinCore AI Agent
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div className="wb-pane-title">FinCore AI Agent</div>
+            <div className="wb-pane-subtitle">
               {activeUser.name} · {activeUser.department}
             </div>
           </div>
         </div>
 
-        <div className="agentic-segmented" role="tablist" aria-label="Isolated Ops Actor Chat Windows">
-          {(Object.keys(AGENT_USERS) as AgentUserId[]).map((uid) => {
-            const u = AGENT_USERS[uid];
-            const isSelected = uid === activeUserId;
-            const turnCount = Math.floor((chatByUser[uid]?.length || 0) / 2);
-            return (
-              <button
-                key={uid}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                className={`agentic-segmented-btn ${isSelected ? 'is-active' : ''}`}
-                title={`Switch to ${u.name}'s isolated chat window (${u.department})`}
-                onClick={() => onSelectUser(uid)}
-              >
-                <UserCheck size={11} />
-                <span>{u.name.split(' ')[0]}</span>
-                {turnCount > 0 && (
-                  <span style={{ fontSize: 10, opacity: 0.7 }}>({turnCount})</span>
-                )}
-              </button>
-            );
-          })}
+        <div style={{ flexShrink: 0 }}>
+          <SegmentedControl<AgentUserId>
+            ariaLabel="Isolated Ops Actor Chat Windows"
+            value={activeUserId}
+            onChange={onSelectUser}
+            options={(Object.keys(AGENT_USERS) as AgentUserId[]).map((uid) => {
+              const u = AGENT_USERS[uid];
+              const turnCount = Math.floor((chatByUser[uid]?.length || 0) / 2);
+              return {
+                id: uid,
+                label: turnCount > 0 ? `${u.name.split(' ')[0]} (${turnCount})` : u.name.split(' ')[0],
+                icon: <UserCheck size={12} />
+              };
+            })}
+          />
         </div>
       </header>
 
@@ -266,7 +256,7 @@ export const FinCoreAgentPane: React.FC<FinCoreAgentPaneProps> = ({
               <span>Scenarios ({goodActions.length + badActions.length}) · Good &amp; attack scenarios</span>
               {menuOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
             </button>
-            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
               {menuOpen ? 'Click to run' : 'Click to expand'}
             </span>
           </div>
@@ -279,7 +269,7 @@ export const FinCoreAgentPane: React.FC<FinCoreAgentPaneProps> = ({
                     key={action.id}
                     type="button"
                     data-focus={`scenario:${action.id}`}
-                    className="agentic-chip-btn is-good"
+                    className="btn btn-secondary btn-sm"
                     disabled={busy}
                     title={action.description}
                     onClick={() => onInvokeAction(action.id)}
@@ -294,13 +284,13 @@ export const FinCoreAgentPane: React.FC<FinCoreAgentPaneProps> = ({
                     key={action.id}
                     type="button"
                     data-focus={`scenario:${action.id}`}
-                    className="agentic-chip-btn is-bad"
+                    className="btn btn-danger-soft btn-sm"
                     disabled={busy}
                     title={action.description}
                     onClick={() => onInvokeAction(action.id)}
                   >
                     <span>{action.label}</span>
-                    <span style={{ fontSize: 10, opacity: 0.8 }}>({action.missionTag})</span>
+                    <span style={{ fontSize: 'var(--text-2xs)', opacity: 0.8 }}>({action.missionTag})</span>
                   </button>
                 ))}
               </div>
