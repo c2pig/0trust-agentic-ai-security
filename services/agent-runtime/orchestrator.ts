@@ -14,6 +14,7 @@ import {
 } from '../../src/contracts/agenticAiContract.ts';
 import { applyTelemetryAndMissionAudit } from '../../server/engine/gatewayEngine.ts';
 import { createMcpGatewayApp, type GatewayEvaluationTrace } from '../mcp-gateway/app.ts';
+import { GATEWAY_TIMEOUT_MS, GatewayUnavailableError } from './gatewayErrors.ts';
 import { getGcpIdentityToken } from '../shared/gcpIdentity.ts';
 import { getSharedKmsCrypto, type KmsCryptoService } from '../shared/kmsCrypto.ts';
 import {
@@ -137,11 +138,12 @@ export async function syncCaepRevocationWithGateway(input: {
         method: 'POST',
         headers,
         body,
-        signal: AbortSignal.timeout(4000)
+        signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS)
       });
       return;
-    } catch {
-      // Fall through to in-process gateway if remote gateway is unreachable
+    } catch (err) {
+      // The kill switch still holds: every /mcp call carries its state. Only the remote copy of the signed SET is late.
+      console.warn(`caep-sync: remote gateway unreachable, using the in-process gateway (${err instanceof Error ? err.name : 'unknown'})`);
     }
   }
 
@@ -582,7 +584,9 @@ async function executeAgentActionVia7PlanesInner(input: {
       method: 'POST',
       headers,
       body: JSON.stringify(gatewayBody),
-      signal: AbortSignal.timeout(6000)
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS)
+    }).catch((err: unknown) => {
+      throw new GatewayUnavailableError(err);
     });
   } else {
     gwResponse = await callInProcessGateway(env, input.kv, 'http://zerotrust-mcp-gateway.internal/mcp', {
@@ -595,7 +599,11 @@ async function executeAgentActionVia7PlanesInner(input: {
     });
   }
 
-  const gwTrace = (await gwResponse.json()) as GatewayEvaluationTrace;
+  // A reply without proofs is a gateway fault (for example the ERP server timed out), not a policy decision.
+  const gwTrace = (await gwResponse.json().catch(() => null)) as GatewayEvaluationTrace | null;
+  if (!gwTrace?.proofs) {
+    throw new GatewayUnavailableError(`gateway answered HTTP ${gwResponse.status} without a decision`);
+  }
 
   // 4. Synthesize real natural-language assistant response via Vertex AI Gemini 2.5 Flash (+ fallback)
   const assistantReply = await synthesizeAgentReplyWithVertexAi({
