@@ -9,8 +9,9 @@
  * the only credential, and every failure is closed.
  */
 import { parseOrCreateTraceparent, sanitizeSessionId, withModule, type StateStore } from '@c2pig/lab-runtime';
-import { AGENT_USERS, type AgentActionId, type AgentUserId } from '../src/contracts/agenticAiContract.ts';
+import { AGENT_USERS, type AgentActionId, type AgentUserId, type InvokeActionResponse } from '../src/contracts/agenticAiContract.ts';
 import { executeAgentActionVia7Planes, type AgentRuntimeEnv } from '../services/agent-runtime/orchestrator.ts';
+import { GatewayUnavailableError } from '../services/agent-runtime/gatewayErrors.ts';
 import { agentSpiffeId, AgentIdentityVerifier } from '../services/identity/agentIdentity.ts';
 import { loadSessionState, saveSessionState } from './engine/gatewayEngine.ts';
 
@@ -85,7 +86,13 @@ export async function handleAgentApi(request: Request, env: AgentApiEnv, verifie
 
   const kv = env.STATE_KV as StateStore | undefined;
   const state = await loadSessionState(kv, sid);
-  const result = await executeAgentActionVia7Planes({ state, userId, actionId, traceparent: parseOrCreateTraceparent(request.headers.get('traceparent')).traceparent, env, kv });
+  let result: InvokeActionResponse;
+  try {
+    result = await executeAgentActionVia7Planes({ state, userId, actionId, traceparent: parseOrCreateTraceparent(request.headers.get('traceparent')).traceparent, env, kv });
+  } catch (err) {
+    if (!(err instanceof GatewayUnavailableError)) throw err;
+    return rpcError(id, -32002, err.message, 503);
+  }
   await saveSessionState(kv, result.state);
   const r = result;
   const blocked = r.httpStatus >= 400;

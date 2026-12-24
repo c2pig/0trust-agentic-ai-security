@@ -86,4 +86,8 @@ The MCP gateway emits a client span around its call to the ERP server (peer `zer
 
 In the single-service deployment the in-process MCP gateway and ERP server appear as module nodes of the lab on the service map (`<lab>.mcp-gateway`, `<lab>.mcp-erp`): the agent runtime and the gateway each emit a client span around the call and forward its span id. Decision events and logs keep the lab service name.
 
-Router authentication: Cloud Run and Pages Functions fallback verify signed `X-Lab-Router-Token` JWTs (`ES256`, `https://lab.0trust.dev/.well-known/router-jwks.json`, `exp <= 60s`) via `@c2pig/lab-runtime` (`0.4.4`) with `x-lab-router-secret` accepted as transition fallback.
+Router authentication: Cloud Run and Pages Functions fallback verify signed `X-Lab-Router-Token` JWTs (`ES256`, `https://lab.0trust.dev/.well-known/router-jwks.json`, `exp <= 60s`) via `@c2pig/lab-runtime` (`0.4.4`). The former shared secret is retired and no longer mounted.
+
+Cloud Run holds the first request after idle until `/healthz` passes; the shared Terraform module probes it every second to keep that wait short.
+
+The lab, the MCP gateway and the ERP server each scale to zero, so one click can wait for more than one cold start. The lab waits up to 20 s for the gateway, and the gateway waits up to 12 s for the ERP server. If no decision comes back, `/invoke` answers `503 MCP_GATEWAY_UNAVAILABLE` with a retry hint, never an allow or a block.

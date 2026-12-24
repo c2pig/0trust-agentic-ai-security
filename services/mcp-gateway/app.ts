@@ -30,6 +30,8 @@ import {
 import { evaluateMcpGatewayPolicy, type OpaGatewayDecision } from '../shared/opaWasm.ts';
 import { McpRegistryStore, type CaepRevocationRecord } from './registry.ts';
 
+const ERP_TIMEOUT_MS = 12_000;
+
 export interface McpGatewayEnv extends OtlpEnv, KmsSignerEnv {
   PORT?: string;
   MCP_ERP_SERVER_URL?: string;
@@ -179,7 +181,8 @@ export function createMcpGatewayApp(options?: {
           method: 'POST',
           headers: outHeaders,
           body: JSON.stringify(rpcBody),
-          signal: AbortSignal.timeout(5000)
+          // Leaves room for an ERP cold start and stays below the caller's GATEWAY_TIMEOUT_MS.
+          signal: AbortSignal.timeout(ERP_TIMEOUT_MS)
         });
       });
       return { response: res, erpSpanId: res.headers.get('x-mcp-server-span-id') || undefined };

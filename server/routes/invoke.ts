@@ -4,12 +4,17 @@ import {
   AGENT_ACTIONS,
   AGENT_USERS,
   type AgentActionId,
-  type AgentUserId
+  type AgentUserId,
+  type InvokeActionResponse
 } from '../../src/contracts/agenticAiContract.ts';
 import {
   executeAgentActionVia7Planes,
   type AgentRuntimeEnv
 } from '../../services/agent-runtime/orchestrator.ts';
+import {
+  GATEWAY_UNAVAILABLE_CODE,
+  GatewayUnavailableError
+} from '../../services/agent-runtime/gatewayErrors.ts';
 import { loadSessionState, saveSessionState } from '../engine/gatewayEngine.ts';
 
 export async function onRequestPost({
@@ -46,16 +51,26 @@ export async function onRequestPost({
 
   const trace = parseOrCreateTraceparent(request.headers.get('traceparent'));
   const state = await loadSessionState(env.STATE_KV, parsed.sessionId);
-  const result = await executeAgentActionVia7Planes({
-    state,
-    userId,
-    actionId,
-    prompt: prompt || undefined,
-    serverId,
-    traceparent: trace.traceparent,
-    env,
-    kv: env.STATE_KV
-  });
+  let result: InvokeActionResponse;
+  try {
+    result = await executeAgentActionVia7Planes({
+      state,
+      userId,
+      actionId,
+      prompt: prompt || undefined,
+      serverId,
+      traceparent: trace.traceparent,
+      env,
+      kv: env.STATE_KV
+    });
+  } catch (err) {
+    if (!(err instanceof GatewayUnavailableError)) throw err;
+    console.warn(`invoke: ${GATEWAY_UNAVAILABLE_CODE} (${err.cause instanceof Error ? err.cause.name : String(err.cause)})`);
+    return Response.json(
+      { error: GATEWAY_UNAVAILABLE_CODE, message: err.message },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '5', traceparent: trace.traceparent } }
+    );
+  }
   await saveSessionState(env.STATE_KV, result.state);
 
   await emitDecisionEvent(

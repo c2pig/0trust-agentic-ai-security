@@ -228,7 +228,7 @@ export const AgenticAiGatewayPage: React.FC = () => {
           ...(params.prompt ? { prompt: params.prompt } : {})
         })
       });
-      const data = (await res.json()) as InvokeActionResponse;
+      const data = (await res.json().catch(() => null)) as InvokeActionResponse | null;
       if (data && data.state) {
         setState(data.state);
         setChatByUser((prev) => ({
@@ -256,6 +256,19 @@ export const AgenticAiGatewayPage: React.FC = () => {
         );
         return data;
       }
+      // No decision came back (for example the gateway is still waking up): say so instead of leaving the chat silent.
+      setChatByUser((prev) => ({
+        ...prev,
+        [targetUserId]: [
+          ...prev[targetUserId],
+          {
+            id: `ast_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+            kind: 'assistant',
+            timestamp: new Date().toLocaleTimeString(),
+            text: data?.message || 'The lab did not answer this request. Try again in a few seconds.'
+          }
+        ]
+      }));
       return null;
     } finally {
       setBusy(false);
