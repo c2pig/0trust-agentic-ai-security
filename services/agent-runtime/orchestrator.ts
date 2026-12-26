@@ -2,6 +2,7 @@ import { buildOtlpTracePayload, getTraceContext, parseOrCreateTraceparent, postO
 import {
   AGENT_ACTIONS,
   AGENT_USERS,
+  delegatedScope,
   MCP_TOOL_REGISTRY,
   type AgentActionId,
   type AgentUserId,
@@ -489,10 +490,12 @@ async function executeAgentActionVia7PlanesInner(input: {
       rawPrefix: `${patToken.slice(0, 26)}...`
     };
   } else {
+    // A scripted scenario stages its own exploit. For anything a person types, the agent can only pass on
+    // a permission that person holds: the gateway then refuses the tool with INSUFFICIENT_OBO_SCOPE.
     const minted = await kms.signOboJwt({
       sub: user.email,
       actSub: 'spiffe://fincore.internal/agent/fincore-assistant',
-      scope: toolDef.requiredScope
+      scope: presetAction ? toolDef.requiredScope : delegatedScope(user.id, toolDef.requiredScope)
     });
     bearerHeader = `Bearer ${minted.jwt}`;
     tokenProof = {

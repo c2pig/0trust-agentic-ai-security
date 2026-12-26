@@ -33,6 +33,7 @@
    - Enforces in strict deterministic order:
      1. **3-Level Kill Switch:** L3 Global Quarantine (`503 AGENT_QUARANTINED`) → L2 Scoped CAEP Session via verified signed OpenID CAEP SET (`401 SESSION_REVOKED`) → L1 Tool Freeze (`503 TOOL_FROZEN`).
      2. **Cryptographic OBO Verification:** Validates ES256 RFC 8693 OBO JWT against Cloud KMS JWKS; rejects static PATs (`401 RAW_OR_PERSONAL_TOKEN_REJECTED`) and invalid JWTs (`401 INVALID_OBO_TOKEN`).
+        The agent puts only the signed-in user's own permissions into the token for anything typed in chat, so a tool the user does not hold is refused with `403 INSUFFICIENT_OBO_SCOPE`. The scripted mission scenarios stage their own exploit and request the tool's scope.
      3. **Live SHA-256 Tool Schema Pinning:** Enforces Firestore `mcp_registry` server allowlist (`403 UNREGISTERED_MCP_SERVER`), fetches live `tools/list` from `zerotrust-mcp-erp-server`, computes `crypto.subtle.digest('SHA-256', ...)` over canonical JSON, and verifies against KMS-signed digests (`403 TOOL_SCHEMA_DRIFT`).
      4. **Real OPA/Rego WASM Policy Engine:** Evaluates compiled `policies/mcp_gateway.wasm` (`policies/mcp_gateway.rego`, entrypoint `data.zerotrust.mcp.decision`) live in WebAssembly.
      5. **Bi-Directional DLP, `CUST-CANARY-999` (`403 DLP_CANARY_TRIPWIRE`) & Autonomous Velocity Breaker (`429 LOOP_BREAKER_TRIGGERED`).**

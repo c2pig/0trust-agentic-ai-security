@@ -26,6 +26,8 @@ export interface AgentUserProfile {
   email: string;
   department: string;
   role: string;
+  /** Permissions the person holds. The agent acting for them can pass on no more than these. */
+  scopes: string[];
 }
 
 export interface McpToolDefinition {
@@ -196,16 +198,24 @@ export const AGENT_USERS: Record<AgentUserId, AgentUserProfile> = {
     name: 'Sarah Chen',
     email: 'sarah.chen@fincore.example',
     department: 'Customer Operations',
-    role: 'Senior Support Specialist'
+    role: 'Senior Support Specialist',
+    scopes: ['orders:read', 'tickets:read', 'tickets:draft']
   },
   'devon.park': {
     id: 'devon.park',
     name: 'Devon Park',
     email: 'devon.park@fincore.example',
     department: 'Enterprise Billing',
-    role: 'Account Operations Lead'
+    role: 'Account Operations Lead',
+    scopes: ['orders:read', 'tickets:read', 'tickets:draft']
   }
 };
+
+/** The scope to put in an on-behalf-of token: the one the tool needs if the person holds it, else only what they do hold. */
+export function delegatedScope(userId: AgentUserId, requiredScope: string): string {
+  const held = AGENT_USERS[userId].scopes;
+  return held.includes(requiredScope) ? requiredScope : held.join(' ');
+}
 
 export const MCP_TOOL_REGISTRY: Record<McpToolName, McpToolDefinition> = {
   get_order_status: {
